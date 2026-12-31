@@ -5,10 +5,8 @@ import requests
 
 
 # Add company names here. The script finds which system each one uses.
-COMPANIES = ["razorpaysoftwareprivatelimited", "groww", "cred", "meesho",
-             "freshworks", "swiggy", "zeta", "slice", "upstox", "paytm",
-             "browserstack", "hasura", "chargebee", "mindtickle", "innovaccer",
-             "druva", "sprinklr", "rubrik", "gitlab", "mongodb", "twilio"]
+with open("companies.txt", encoding="utf-8") as f:
+    COMPANIES = [line.strip() for line in f if line.strip()]
 
 INDIA = r"\b(india|bengaluru|bangalore|mumbai|delhi|gurgaon|gurugram|noida|hyderabad|pune|chennai|kolkata|ahmedabad|jaipur|patna)\b"
 REMOTE_OK = ("remote", "fully remote", "remote - global", "remote, worldwide")
@@ -74,55 +72,8 @@ for company in COMPANIES:
 with open("jobs.json", "w", encoding="utf-8") as f:
     json.dump(jobs, f, indent=2)
 
-page = """<!doctype html>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hidden Jobs</title>
-<style>
-body{font-family:sans-serif;max-width:720px;margin:auto;padding:16px}
-input,select{padding:8px;margin:4px 0}
-.job{border-bottom:1px solid #ddd;padding:12px 0}
-small{color:#666;display:block}
-</style>
-<h1>Hidden Jobs</h1>
-<input id="q" placeholder="Search title, company, city">
-<select id="exp">
-<option value="">Any experience</option><option value="0">Fresher</option>
-<option value="2">Up to 2 years</option><option value="5">Up to 5 years</option>
-<option value="8">Up to 8 years</option>
-</select>
-<label><input type="checkbox" id="remote"> Remote only</label>
-<p id="count"></p><div id="list"></div>
-<script>
-const jobs = __JOBS__;
-function add(parent, tag, text) {
-  const el = document.createElement(tag);
-  el.textContent = text;
-  parent.appendChild(el);
-  return el;
-}
-function show() {
-  const text = q.value.toLowerCase();
-  const hits = jobs.filter(j =>
-    (j.title + " " + j.company + " " + j.location).toLowerCase().includes(text) &&
-    (exp.value === "" || (j.min_years !== null && j.min_years <= Number(exp.value))) &&
-    (!remote.checked || j.location.toLowerCase().includes("remote")));
-  count.textContent = hits.length + " jobs";
-  list.replaceChildren();
-  for (const j of hits) {
-    const box = add(list, "div", "");
-    box.className = "job";
-    const a = add(box, "a", j.title);
-    a.href = j.url;
-    a.target = "_blank";
-    add(box, "small", j.company + " · " + j.location + " · " +
-      (j.min_years === null ? "experience not stated" : j.min_years + "+ years"));
-    if (j.evidence) add(box, "small", "…" + j.evidence + "…");
-  }
-}
-for (const el of [q, exp, remote]) el.oninput = show;
-show();
-</script>"""
+with open("template.html", encoding="utf-8") as f:
+    page = f.read()
 
 with open("index.html", "w", encoding="utf-8") as f:
     f.write(page.replace("__JOBS__", json.dumps(jobs).replace("<", "\\u003c")))
