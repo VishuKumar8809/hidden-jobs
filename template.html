@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hidden Jobs: India and remote</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--text:#1c1f2a;--muted:#667;--accent:#4f46e5;--line:#e4e6ef}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1117;--card:#181b24;--text:#eceef5;--muted:#9aa0b4;--accent:#8b85ff;--line:#2a2e3b}}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:16px}
+h1{margin-bottom:4px}
+.muted{color:var(--muted);font-size:14px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;position:sticky;top:0;background:var(--bg);padding:12px 0}
+input,select,button{font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text)}
+#q{flex:1 1 100%}
+select{flex:1 1 140px}
+.job{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:10px 0}
+.job a{color:var(--accent);font-weight:600;text-decoration:none;font-size:17px}
+.company{text-transform:capitalize}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:2px 10px;margin:8px 6px 0 0;font-size:13px}
+details{margin-top:8px;font-size:14px;color:var(--muted)}
+#more{display:block;margin:16px auto;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>Hidden Jobs</h1>
+<div class="muted">India and remote jobs, straight from company career pages</div>
+<div class="filters">
+  <input id="q" placeholder="Search role or company">
+  <select id="exp">
+    <option value="">Any experience</option><option value="0">Fresher</option>
+    <option value="2">Up to 2 years</option><option value="5">Up to 5 years</option>
+    <option value="8">Up to 8 years</option>
+  </select>
+  <select id="city">
+    <option value="">All locations</option><option value="bengaluru|bangalore">Bengaluru</option>
+    <option value="mumbai">Mumbai</option><option value="delhi|gurgaon|gurugram|noida">Delhi NCR</option>
+    <option value="hyderabad">Hyderabad</option><option value="pune">Pune</option>
+    <option value="chennai">Chennai</option><option value="remote">Remote</option>
+  </select>
+  <select id="company"><option value="">All companies</option></select>
+</div>
+<div id="count" class="muted"></div>
+<div id="list"></div>
+<button id="more">Show more</button>
+</main>
+<script>
+const jobs = __JOBS__;
+const $ = id => document.getElementById(id);
+let limit = 30;
+
+function add(parent, tag, text, cls) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  if (cls) el.className = cls;
+  parent.appendChild(el);
+  return el;
+}
+
+for (const name of [...new Set(jobs.map(j => j.company))].sort())
+  add($("company"), "option", name).value = name;
+
+function show() {
+  const q = $("q").value.toLowerCase(), exp = $("exp").value;
+  const city = $("city").value, company = $("company").value;
+  const hits = jobs.filter(j =>
+    (j.title + " " + j.company).toLowerCase().includes(q) &&
+    (exp === "" || (j.min_years !== null && j.min_years <= Number(exp))) &&
+    (!city || new RegExp(city, "i").test(j.location)) &&
+    (!company || j.company === company));
+  $("count").textContent = hits.length + " jobs found";
+  $("list").replaceChildren();
+  for (const j of hits.slice(0, limit)) {
+    const card = add($("list"), "div", "", "job");
+    const a = add(card, "a", j.title);
+    a.href = j.url; a.target = "_blank"; a.rel = "noopener";
+    add(card, "div", j.company, "muted company");
+    add(card, "span", j.location, "tag");
+    add(card, "span", j.min_years === null ? "Experience not stated" :
+      j.min_years === 0 ? "Fresher friendly" : j.min_years + "+ years", "tag");
+    if (j.evidence) {
+      const d = add(card, "details", "");
+      add(d, "summary", "Why this experience tag?");
+      add(d, "div", "…" + j.evidence + "…");
+    }
+  }
+  $("more").hidden = hits.length <= limit;
+}
+
+for (const id of ["q", "exp", "city", "company"])
+  $(id).oninput = () => { limit = 30; show(); };
+$("more").onclick = () => { limit += 30; show(); };
+show();
+</script>
+</body>
+</html>
