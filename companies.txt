@@ -19,3 +19,5 @@ rubrik
 gitlab
 mongodb
 twilio
+stripe
+databricks
