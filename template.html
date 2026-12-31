@@ -80,6 +80,11 @@ function show() {
     add(card, "span", j.location, "tag");
     add(card, "span", j.min_years === null ? "Experience not stated" :
       j.min_years === 0 ? "Fresher friendly" : j.min_years + "+ years", "tag");
+    const p = add(card, "a", "Find hiring posts on LinkedIn");
+p.href = "https://www.linkedin.com/search/results/content/?keywords=" +
+  encodeURIComponent(j.company + " hiring " + j.title);
+p.target = "_blank"; p.rel = "noopener";
+p.style.cssText = "display:block;font-size:13px;margin-top:8px";
     if (j.evidence) {
       const d = add(card, "details", "");
       add(d, "summary", "Why this experience tag?");
