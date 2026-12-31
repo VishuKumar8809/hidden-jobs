@@ -1,7 +1,6 @@
-
-
 import html, json, re, time
 import requests
+from concurrent.futures import ThreadPoolExecutor
 
 
 # Add company names here. The script finds which system each one uses.
@@ -48,26 +47,59 @@ SYSTEMS = [
     ("https://api.ashbyhq.com/posting-api/job-board/{}", ashby),
 ]
 
-jobs = []
-for company in COMPANIES:
-    count, found = 0, False
-    for url, parse in SYSTEMS:
-        try:
+def workday(company):
+    tenant, wd, site = company.split("|")
+    host = f"https://{tenant}.{wd}.myworkdayjobs.com"
+    api = f"{host}/wday/cxs/{tenant}/{site}"
+    found, offset, total = [], 0, 1
+    while offset < total and len(found) < 100:
+        body = {"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": "India"}
+        r = requests.post(f"{api}/jobs", json=body, timeout=20)
+        r.raise_for_status()
+        data = r.json()
+        if offset == 0:
+            total = data.get("total", 0)
+        postings = data.get("jobPostings", [])
+        if not postings:
+            break
+        offset += 20
+        for j in postings:
+            path = j.get("externalPath", "")
+            location = j.get("locationsText", "")
+            if not path or not re.search(INDIA, f"{location} {path}", re.I):
+                continue
+            detail = requests.get(api + path, timeout=20)
+            info = detail.json().get("jobPostingInfo", {}) if detail.status_code == 200 else {}
+            found.append({"company": tenant, "title": j.get("title", ""),
+                          "location": info.get("location") or location,
+                          "url": info.get("externalUrl") or f"{host}/{site}{path}",
+                          **experience(info.get("jobDescription"))})
+    return found
+
+def collect(company):
+    found = []
+    try:
+        if "|" in company:
+            return workday(company)
+        for url, parse in SYSTEMS:
             r = requests.get(url.format(company), timeout=20)
             if r.status_code != 200:
                 continue
             for title, locs, link, desc in parse(r.json()):
-                found = True
                 if any(keep(x) for x in locs):
-                    location = ", ".join(x for x in locs if x)
                     name = "razorpay" if company.startswith("razorpay") else company
-                    jobs.append({"company": name, "title": title, "location": location,
-                                 "url": link, **experience(desc)})
-                    count += 1
-        except (requests.RequestException, ValueError, KeyError) as e:
-            print(f"error on {company}: {e}")
-    print(f"{company}: {count if found else 'no job board found'}")
-    time.sleep(1)
+                    found.append({"company": name, "title": title,
+                                  "location": ", ".join(x for x in locs if x),
+                                  "url": link, **experience(desc)})
+    except Exception as e:  # one broken company must not stop the whole run
+        print(f"error on {company}: {e}")
+    return found
+
+jobs = []
+with ThreadPoolExecutor(max_workers=8) as pool:
+    for company, found in zip(COMPANIES, pool.map(collect, COMPANIES)):
+        print(f"{company}: {len(found)}", flush=True)
+        jobs.extend(found)
 
 with open("jobs.json", "w", encoding="utf-8") as f:
     json.dump(jobs, f, indent=2)
