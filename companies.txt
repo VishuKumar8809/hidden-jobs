@@ -19,17 +19,3 @@ rubrik
 gitlab
 mongodb
 twilio
-PhonePe
-Postman
-Zomato
-Flipkart
-Unacademy
-Sharechat
-Dream11
-Nykaa
-Pine Labs
-Urban Company
-Atlassian
-Stripe
-Databricks
-Cloudflare
