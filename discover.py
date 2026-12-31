@@ -2,7 +2,8 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 import requests
 
-LIST_URL = "https://raw.githubusercontent.com/datakit457/ats-company-slugs/main/data/boards.json"
+# Public company lists (MIT licence): github.com/Feashliaa/job-board-aggregator
+LISTS = "https://raw.githubusercontent.com/Feashliaa/job-board-aggregator/main/data/{}_companies.json"
 INDIA = r"\b(india|bengaluru|bangalore|mumbai|delhi|gurgaon|gurugram|noida|hyderabad|pune|chennai|kolkata|ahmedabad|jaipur|patna)\b"
 URLS = {
     "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{}/jobs",
@@ -10,57 +11,53 @@ URLS = {
     "ashby": "https://api.ashbyhq.com/posting-api/job-board/{}",
 }
 
-def read(path):
-    with open(path, encoding="utf-8") as f:
-        return [line.strip() for line in f if line.strip()]
-
-def has_india_job(slug, systems):
-    for system in systems:
-        try:
-            r = requests.get(URLS[system].format(slug), timeout=20)
+def has_india_job(item):
+    system, slug = item
+    try:
+        if system == "workday":
+            tenant, wd, site = slug.split("|")
+            url = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs"
+            body = {"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": "India"}
+            r = requests.post(url, json=body, timeout=20)
             if r.status_code != 200:
-                continue
-            data = r.json()
-            for j in data if isinstance(data, list) else data.get("jobs", []):
-                loc = j.get("location") or (j.get("categories") or {}).get("location") or ""
-                if isinstance(loc, dict):
-                    loc = loc.get("name") or ""
-                if re.search(INDIA, loc, re.I):
-                    return True
-        except (requests.RequestException, ValueError):
-            pass
+                return False
+            return any(re.search(INDIA, f"{j.get('locationsText', '')} {j.get('externalPath', '')}", re.I)
+                       for j in r.json().get("jobPostings", []))
+        r = requests.get(URLS[system].format(slug), timeout=20)
+        if r.status_code != 200:
+            return False
+        data = r.json()
+        for j in data if isinstance(data, list) else data.get("jobs", []):
+            loc = j.get("location") or (j.get("categories") or {}).get("location") or ""
+            if isinstance(loc, dict):
+                loc = loc.get("name") or ""
+            if re.search(INDIA, loc, re.I):
+                return True
+    except (requests.RequestException, ValueError, AttributeError):
+        pass
     return False
 
-known = read("companies.txt")
+with open("companies.txt", encoding="utf-8") as f:
+    known = [line.strip() for line in f if line.strip()]
 seen = {k.lower() for k in known}
-to_test = {}
 
-# 1. Public list of verified job boards
-try:
-    for b in requests.get(LIST_URL, timeout=30).json():
-        if b["ats"] in URLS and re.fullmatch(r"[\w.-]+", b["slug"]):
-            to_test[b["slug"]] = [b["ats"]]
-except (requests.RequestException, ValueError, KeyError) as e:
-    print("could not load public list:", e)
+pending = []
+for system in ["greenhouse", "lever", "ashby", "workday"]:
+    try:
+        slugs = requests.get(LISTS.format(system), timeout=60).json()
+        pending += [(system, s) for s in slugs if s.lower() not in seen]
+    except (requests.RequestException, ValueError) as e:
+        print(f"could not load {system} list: {e}")
 
-# 2. Your own names
-for name in read("candidates.txt"):
-    words = re.findall(r"[a-z0-9]+", name.lower())
-    base = "".join(words)
-    for slug in (base, "-".join(words), base + "india", base + "softwareprivatelimited"):
-        if slug:
-            to_test[slug] = list(URLS)
-
-pending = [(s, a) for s, a in to_test.items() if s.lower() not in seen]
 print("testing", len(pending), "boards")
-
-with ThreadPoolExecutor(max_workers=5) as pool:
-    results = pool.map(lambda x: has_india_job(*x), pending)
-    for (slug, _), ok in zip(pending, results):
-        if ok and slug.lower() not in seen:
-            known.append(slug)
-            seen.add(slug.lower())
-            print("added", slug)
+with ThreadPoolExecutor(max_workers=8) as pool:
+    for n, (item, ok) in enumerate(zip(pending, pool.map(has_india_job, pending)), 1):
+        if ok and item[1].lower() not in seen:
+            known.append(item[1])
+            seen.add(item[1].lower())
+            print("added", item[1], flush=True)
+        if n % 1000 == 0:
+            print(n, "tested", flush=True)
 
 with open("companies.txt", "w", encoding="utf-8") as f:
     f.write("\n".join(known) + "\n")
