@@ -77,9 +77,9 @@ function show() {
   const q = $("q").value.toLowerCase(), exp = $("exp").value;
   const city = $("city").value, company = $("company").value;
   const hits = jobs.filter(j =>
-    (j.title + " " + j.company).toLowerCase().includes(q) &&
-    (exp === "" || (j.min_years !== null && j.min_years <= Number(exp))) &&
-    (!city || new RegExp(city, "i").test(j.location)) &&
+    ((j.title + " " + j.company).toLowerCase().includes(q) ||
+  (j.skills || []).includes(q.trim())) &&
+(!$("role").value || new RegExp($("role").value, "i").test(j.title)) &&
     (!company || j.company === company));
   $("count").textContent = hits.length + " jobs found";
   $("list").replaceChildren();
