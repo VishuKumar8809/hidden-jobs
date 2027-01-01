@@ -100,7 +100,19 @@ with ThreadPoolExecutor(max_workers=8) as pool:
     for company, found in zip(COMPANIES, pool.map(collect, COMPANIES)):
         print(f"{company}: {len(found)}", flush=True)
         jobs.extend(found)
+from datetime import date
 
+try:
+    live = requests.get("https://vishukumar8809.github.io/hidden-jobs/jobs.json", timeout=60).json()
+    old = {j["url"]: j.get("first_seen") for j in live}
+except (requests.RequestException, ValueError):
+    old = {}
+
+today = date.today().isoformat()
+for j in jobs:
+    # jobs already on the site keep their old date
+    j["first_seen"] = old[j["url"]] if j["url"] in old else (today if old else None)
+jobs.sort(key=lambda j: j["first_seen"] or "", reverse=True)
 with open("jobs.json", "w", encoding="utf-8") as f:
     json.dump(jobs, f, indent=2)
 
