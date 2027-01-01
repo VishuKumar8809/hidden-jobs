@@ -23,6 +23,10 @@ def has_india_job(item):
                 return False
             return any(re.search(INDIA, f"{j.get('locationsText', '')} {j.get('externalPath', '')}", re.I)
                        for j in r.json().get("jobPostings", []))
+        if system == "smartrecruiters":
+            url = f"https://api.smartrecruiters.com/v1/companies/{slug[3:]}/postings"
+            r = requests.get(url, params={"country": "in", "limit": 1}, timeout=20)
+            return r.status_code == 200 and r.json().get("totalFound", 0) > 0
         r = requests.get(URLS[system].format(slug), timeout=20)
         if r.status_code != 200:
             return False
@@ -48,6 +52,13 @@ for system in ["greenhouse", "lever", "ashby", "workday"]:
         pending += [(system, s) for s in slugs if s.lower() not in seen]
     except (requests.RequestException, ValueError) as e:
         print(f"could not load {system} list: {e}")
+
+# SmartRecruiters has no public list here, so test the names in candidates.txt
+with open("candidates.txt", encoding="utf-8") as f:
+    for name in f:
+        slug = "sr:" + "".join(re.findall(r"[A-Za-z0-9]+", name))
+        if slug != "sr:" and slug.lower() not in seen:
+            pending.append(("smartrecruiters", slug))
 
 print("testing", len(pending), "boards")
 with ThreadPoolExecutor(max_workers=8) as pool:
