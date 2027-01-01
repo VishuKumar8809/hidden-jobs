@@ -10,17 +10,21 @@
 body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif}
 main{max-width:820px;margin:auto;padding:16px}
 h1{margin-bottom:4px}
+a{color:var(--accent)}
 .muted{color:var(--muted);font-size:14px}
-.filters{display:flex;flex-wrap:wrap;gap:8px;position:sticky;top:0;background:var(--bg);padding:12px 0}
+.filters{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0}
 input,select,button{font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text)}
+button{cursor:pointer}
 #q{flex:1 1 100%}
-select{flex:1 1 140px}
+select{flex:1 1 140px;min-width:0}
 .job{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:10px 0}
-.job a{color:var(--accent);font-weight:600;text-decoration:none;font-size:17px}
+.title{font-weight:600;text-decoration:none;font-size:17px}
 .company{text-transform:capitalize}
 .tag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:2px 10px;margin:8px 6px 0 0;font-size:13px}
+.links{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px;font-size:13px}
 details{margin-top:8px;font-size:14px;color:var(--muted)}
-#more{display:block;margin:16px auto;cursor:pointer}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#more{display:block;margin:16px auto}
 </style>
 </head>
 <body>
@@ -28,18 +32,18 @@ details{margin-top:8px;font-size:14px;color:var(--muted)}
 <h1>Hidden Jobs</h1>
 <div class="muted">India and remote jobs, straight from company career pages</div>
 <div class="filters">
-  <input id="q" placeholder="Search role or company">
+  <input id="q" placeholder="Search role, company or skill (e.g. sql)">
   <select id="role">
-  <option value="">All roles</option>
-  <option value="engineer|developer|\bsde\b|devops|architect|\bqa\b">Engineering</option>
-  <option value="\bdata\b|analyst|scientist|machine learning">Data</option>
-  <option value="product manager|product owner">Product</option>
-  <option value="design|\bux\b|\bui\b">Design</option>
-  <option value="marketing|\bseo\b|content|brand|growth">Marketing</option>
-  <option value="sales|business development|account (executive|manager)">Sales</option>
-  <option value="\bhr\b|recruit|talent|human resource">HR</option>
-  <option value="finance|accountant|accounting|audit|\btax\b">Finance</option>
-</select>
+    <option value="">All roles</option>
+    <option value="engineer|developer|\bsde\b|devops|architect|\bqa\b">Engineering</option>
+    <option value="\bdata\b|analyst|scientist|machine learning">Data</option>
+    <option value="product manager|product owner">Product</option>
+    <option value="design|\bux\b|\bui\b">Design</option>
+    <option value="marketing|\bseo\b|content|brand|growth">Marketing</option>
+    <option value="sales|business development|account (executive|manager)">Sales</option>
+    <option value="\bhr\b|recruit|talent|human resource">HR</option>
+    <option value="finance|accountant|accounting|audit|\btax\b">Finance</option>
+  </select>
   <select id="exp">
     <option value="">Any experience</option><option value="0">Fresher</option>
     <option value="2">Up to 2 years</option><option value="5">Up to 5 years</option>
@@ -52,15 +56,20 @@ details{margin-top:8px;font-size:14px;color:var(--muted)}
     <option value="chennai">Chennai</option><option value="remote">Remote</option>
   </select>
   <select id="company"><option value="">All companies</option></select>
+  <select id="age">
+    <option value="">Posted any time</option><option value="1">Last 24 hours</option>
+    <option value="7">Last 7 days</option><option value="30">Last 30 days</option>
+  </select>
 </div>
-<div id="count" class="muted"></div>
+<div class="bar"><div id="count" class="muted">Loading jobs…</div><button id="share">Copy link to this search</button></div>
 <div id="list"></div>
-<button id="more">Show more</button>
+<button id="more" hidden>Show more</button>
 </main>
 <script>
-const jobs = __JOBS__;
+const REPO = "https://github.com/VishuKumar8809/hidden-jobs";
+const FILTERS = ["q", "role", "exp", "city", "company", "age"];
 const $ = id => document.getElementById(id);
-let limit = 30;
+let jobs = [], limit = 30;
 
 function add(parent, tag, text, cls) {
   const el = document.createElement(tag);
@@ -70,53 +79,98 @@ function add(parent, tag, text, cls) {
   return el;
 }
 
-for (const name of [...new Set(jobs.map(j => j.company))].sort())
-  add($("company"), "option", name).value = name;
+function link(parent, text, href, cls) {
+  const a = add(parent, "a", text, cls);
+  a.href = href; a.target = "_blank"; a.rel = "noopener";
+}
+
+// whole days since a YYYY-MM-DD date, counted in the visitor's own calendar
+function daysAgo(date) {
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(0, Math.round((today - Date.parse(date)) / 864e5));
+}
 
 function show() {
-  const q = $("q").value.toLowerCase().trim(), exp = $("exp").value;
-  const city = $("city").value, company = $("company").value;
-  const role = $("role").value;
+  const [q, role, exp, city, company, age] = FILTERS.map(id => $(id).value);
+  const text = q.toLowerCase().trim();
   const hits = jobs.filter(j =>
-    ((j.title + " " + j.company).toLowerCase().includes(q) || (j.skills || []).includes(q)) &&
+    ((j.title + " " + j.company).toLowerCase().includes(text) || (j.skills || []).includes(text)) &&
     (!role || new RegExp(role, "i").test(j.title)) &&
     (exp === "" || (j.min_years !== null && j.min_years <= Number(exp))) &&
     (!city || new RegExp(city, "i").test(j.location)) &&
-    (!company || j.company === company));
+    (!company || j.company === company) &&
+    (!age || (j.posted && daysAgo(j.posted) <= Number(age))));
+
   $("count").textContent = hits.length + " jobs found";
   $("list").replaceChildren();
   for (const j of hits.slice(0, limit)) {
     const card = add($("list"), "div", "", "job");
-    const a = add(card, "a", j.title);
-    a.href = j.url; a.target = "_blank"; a.rel = "noopener";
+    link(card, j.title, j.url, "title");
     add(card, "div", j.company, "muted company");
     add(card, "span", j.location, "tag");
     add(card, "span", j.min_years === null ? "Experience not stated" :
       j.min_years === 0 ? "Fresher friendly" : j.min_years + "+ years", "tag");
-    const p = add(card, "a", "Find hiring posts on LinkedIn");
-p.href = "https://www.linkedin.com/search/results/content/?keywords=" +
-  encodeURIComponent(j.company + " hiring " + j.title);
-p.target = "_blank"; p.rel = "noopener";
-p.style.cssText = "display:block;font-size:13px;margin-top:8px";
-    if (j.first_seen && Date.now() - new Date(j.first_seen) < 3 * 864e5)
-  add(card, "span", "🆕 New", "tag");
     if (j.posted) {
-  const days = Math.max(0, Math.floor((Date.now() - new Date(j.posted)) / 864e5));
-  add(card, "span", days === 0 ? "Posted today" : "Posted " + days + (days === 1 ? " day ago" : " days ago"), "tag");
-}
+      const d = daysAgo(j.posted);
+      add(card, "span", d === 0 ? "Posted today" : "Posted " + d + (d === 1 ? " day ago" : " days ago"), "tag");
+    }
+    if (j.first_seen && daysAgo(j.first_seen) < 3) add(card, "span", "🆕 New", "tag");
     if (j.evidence) {
       const d = add(card, "details", "");
       add(d, "summary", "Why this experience tag?");
       add(d, "div", "…" + j.evidence + "…");
     }
+    const links = add(card, "div", "", "links");
+    link(links, "Find hiring posts on LinkedIn", "https://www.linkedin.com/search/results/content/?keywords=" +
+      encodeURIComponent(j.company + " hiring " + j.title));
+    link(links, "Report wrong experience tag", REPO + "/issues/new?" + new URLSearchParams({
+      title: "Wrong experience tag: " + j.title,
+      body: "Job: " + j.url + "\nTag shown: " + (j.min_years === null ? "not stated" : j.min_years + "+ years") +
+        "\nCorrect requirement: "
+    }));
   }
   $("more").hidden = hits.length <= limit;
+
+  // keep the address bar in step with the filters, so it can be shared
+  const params = new URLSearchParams();
+  for (const id of FILTERS) if ($(id).value) params.set(id, $(id).value);
+  history.replaceState(null, "", params.size ? "?" + params : location.pathname);
 }
 
-for (const id of ["q", "role", "exp", "city", "company"])
-  $(id).oninput = () => { limit = 30; show(); };
-$("more").onclick = () => { limit += 30; show(); };
-show();
+async function start() {
+  try {
+    const response = await fetch("jobs.json", { cache: "no-cache" });
+    if (!response.ok) throw new Error(response.status);
+    jobs = await response.json();
+  } catch {
+    $("count").textContent = "Could not load jobs. Please refresh the page.";
+    return;
+  }
+  for (const name of [...new Set(jobs.map(j => j.company))].sort())
+    add($("company"), "option", name).value = name;
+
+  const params = new URLSearchParams(location.search);
+  for (const id of FILTERS) {
+    const value = params.get(id);
+    if (value === null) continue;
+    // ignore values that a dropdown does not offer
+    if (id === "q" || [...$(id).options].some(o => o.value === value)) $(id).value = value;
+  }
+  for (const id of FILTERS) $(id).oninput = () => { limit = 30; show(); };
+  $("more").onclick = () => { limit += 30; show(); };
+  $("share").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      $("share").textContent = "Link copied";
+    } catch {
+      $("share").textContent = "Copy it from the address bar";
+    }
+    setTimeout(() => $("share").textContent = "Copy link to this search", 2000);
+  };
+  show();
+}
+start();
 </script>
 </body>
 </html>
