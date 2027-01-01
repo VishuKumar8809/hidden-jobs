@@ -74,12 +74,14 @@ for (const name of [...new Set(jobs.map(j => j.company))].sort())
   add($("company"), "option", name).value = name;
 
 function show() {
-  const q = $("q").value.toLowerCase(), exp = $("exp").value;
+  const q = $("q").value.toLowerCase().trim(), exp = $("exp").value;
   const city = $("city").value, company = $("company").value;
+  const role = $("role").value;
   const hits = jobs.filter(j =>
-    ((j.title + " " + j.company).toLowerCase().includes(q) ||
-  (j.skills || []).includes(q.trim())) &&
-(!$("role").value || new RegExp($("role").value, "i").test(j.title)) &&
+    ((j.title + " " + j.company).toLowerCase().includes(q) || (j.skills || []).includes(q)) &&
+    (!role || new RegExp(role, "i").test(j.title)) &&
+    (exp === "" || (j.min_years !== null && j.min_years <= Number(exp))) &&
+    (!city || new RegExp(city, "i").test(j.location)) &&
     (!company || j.company === company));
   $("count").textContent = hits.length + " jobs found";
   $("list").replaceChildren();
@@ -107,7 +109,7 @@ p.style.cssText = "display:block;font-size:13px;margin-top:8px";
   $("more").hidden = hits.length <= limit;
 }
 
-for (const id of ["q", "exp", "city", "company"])
+for (const id of ["q", "role", "exp", "city", "company"])
   $(id).oninput = () => { limit = 30; show(); };
 $("more").onclick = () => { limit += 30; show(); };
 show();
