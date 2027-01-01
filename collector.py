@@ -46,6 +46,23 @@ SYSTEMS = [
     ("https://api.lever.co/v0/postings/{}?mode=json", lever),
     ("https://api.ashbyhq.com/posting-api/job-board/{}", ashby),
 ]
+SKILLS = {
+    "sql": r"sql|mysql|postgresql", "python": "python", "java": "java",
+    "javascript": "javascript", "react": r"react(\.js)?", "node": r"node(\.js)?",
+    "aws": "aws", "azure": "azure", "devops": "devops", "docker": "docker",
+    "kubernetes": "kubernetes", "excel": r"(ms|microsoft|advanced) excel",
+    "power bi": "power ?bi", "tableau": "tableau", "seo": "seo",
+    "figma": "figma", "salesforce": "salesforce",
+    "machine learning": "machine learning", "c++": r"c\+\+", ".net": r"\.net",
+}
+base_experience = experience
+
+def experience(raw):
+    result = base_experience(raw)
+    text = html.unescape(raw or "")
+    result["skills"] = [name for name, pattern in SKILLS.items()
+                        if re.search(rf"(?<![\w]){'(?:' + pattern + ')'}(?![\w])", text, re.I)]
+    return result
 
 def workday(company):
     tenant, wd, site = company.split("|")
