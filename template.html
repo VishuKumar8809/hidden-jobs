@@ -29,6 +29,17 @@ details{margin-top:8px;font-size:14px;color:var(--muted)}
 <div class="muted">India and remote jobs, straight from company career pages</div>
 <div class="filters">
   <input id="q" placeholder="Search role or company">
+  <select id="role">
+  <option value="">All roles</option>
+  <option value="engineer|developer|\bsde\b|devops|architect|\bqa\b">Engineering</option>
+  <option value="\bdata\b|analyst|scientist|machine learning">Data</option>
+  <option value="product manager|product owner">Product</option>
+  <option value="design|\bux\b|\bui\b">Design</option>
+  <option value="marketing|\bseo\b|content|brand|growth">Marketing</option>
+  <option value="sales|business development|account (executive|manager)">Sales</option>
+  <option value="\bhr\b|recruit|talent|human resource">HR</option>
+  <option value="finance|accountant|accounting|audit|\btax\b">Finance</option>
+</select>
   <select id="exp">
     <option value="">Any experience</option><option value="0">Fresher</option>
     <option value="2">Up to 2 years</option><option value="5">Up to 5 years</option>
