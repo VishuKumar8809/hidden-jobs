@@ -27,19 +27,19 @@ def experience(raw):
 # Each function returns (title, locations, url, description) for every job
 def greenhouse(data):
     for j in data["jobs"]:
-        yield j["title"], [(j.get("location") or {}).get("name") or ""], j["absolute_url"], j.get("content")
+        yield j["title"], [(j.get("location") or {}).get("name") or ""], j["absolute_url"], j.get("content"), j.get("first_published")
 
 def lever(data):
     for j in data:
         cats = j.get("categories") or {}
         locs = cats.get("allLocations") or [cats.get("location") or ""]
         text = " ".join([j.get("descriptionPlain", "")] + [p.get("content", "") for p in j.get("lists", [])])
-        yield j["text"], locs, j["hostedUrl"], text
+        yield j["text"], locs, j["hostedUrl"], text, j.get("createdAt")
 
 def ashby(data):
     for j in data["jobs"]:
         locs = [j.get("location") or ""] + [s.get("location") or "" for s in j.get("secondaryLocations") or []]
-        yield j["title"], locs, j["jobUrl"], j.get("descriptionPlain")
+        yield j["title"], locs, j["jobUrl"], j.get("descriptionPlain"), j.get("publishedAt")
 
 SYSTEMS = [
     ("https://boards-api.greenhouse.io/v1/boards/{}/jobs?content=true", greenhouse),
@@ -63,6 +63,12 @@ def experience(raw):
     result["skills"] = [name for name, pattern in SKILLS.items()
                         if re.search(rf"(?<![\w]){'(?:' + pattern + ')'}(?![\w])", text, re.I)]
     return result
+
+def to_date(value):
+    """Turn a job board's date into YYYY-MM-DD, or None."""
+    if isinstance(value, (int, float)):  # Lever uses milliseconds
+        return time.strftime("%Y-%m-%d", time.gmtime(value / 1000))
+    return value[:10] if value else None
 
 def workday(company):
     tenant, wd, site = company.split("|")
@@ -90,6 +96,7 @@ def workday(company):
             found.append({"company": tenant, "title": j.get("title", ""),
                           "location": info.get("location") or location,
                           "url": info.get("externalUrl") or f"{host}/{site}{path}",
+                          "posted": to_date(info.get("startDate")),
                           **experience(info.get("jobDescription"))})
     return found
 
@@ -102,12 +109,12 @@ def collect(company):
             r = requests.get(url.format(company), timeout=20)
             if r.status_code != 200:
                 continue
-            for title, locs, link, desc in parse(r.json()):
+            for title, locs, link, desc, posted in parse(r.json()):
                 if any(keep(x) for x in locs):
                     name = "razorpay" if company.startswith("razorpay") else company
                     found.append({"company": name, "title": title,
                                   "location": ", ".join(x for x in locs if x),
-                                  "url": link, **experience(desc)})
+                                  "url": link, "posted": to_date(posted), **experience(desc)})
     except Exception as e:  # one broken company must not stop the whole run
         print(f"error on {company}: {e}")
     return found
@@ -130,6 +137,8 @@ for j in jobs:
     # jobs already on the site keep their old date
     j["first_seen"] = old[j["url"]] if j["url"] in old else (today if old else None)
 jobs.sort(key=lambda j: j["first_seen"] or "", reverse=True)
+jobs.sort(key=lambda j: j.get("posted") or "", reverse=True)  # newest first
+
 with open("jobs.json", "w", encoding="utf-8") as f:
     json.dump(jobs, f, indent=2)
 
