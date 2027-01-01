@@ -86,9 +86,11 @@ def workday(company):
     host = f"https://{tenant}.{wd}.myworkdayjobs.com"
     api = f"{host}/wday/cxs/{tenant}/{site}"
     found, offset, total = [], 0, 1
-    while offset < total and len(found) < 100:
+    while offset < total and len(found) < 500:
         body = {"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": "India"}
         r = requests.post(f"{api}/jobs", json=body, timeout=20)
+        if r.status_code != 200 and found:
+            break  # keep the jobs already collected
         r.raise_for_status()
         data = r.json()
         if offset == 0:
@@ -111,9 +113,40 @@ def workday(company):
                           **experience(info.get("jobDescription"))})
     return found
 
+def smartrecruiters(company):
+    api = f"https://api.smartrecruiters.com/v1/companies/{company}/postings"
+    found, offset, total = [], 0, 1
+    while offset < total and len(found) < 500:
+        r = requests.get(api, params={"country": "in", "limit": 100, "offset": offset}, timeout=20)
+        if r.status_code != 200 and found:
+            break
+        r.raise_for_status()
+        data = r.json()
+        total = data.get("totalFound", 0)
+        postings = data.get("content", [])
+        if not postings:
+            break
+        offset += 100
+        for j in postings[:500 - len(found)]:
+            detail = requests.get(f"{api}/{j['id']}", timeout=20)
+            info = detail.json() if detail.status_code == 200 else {}
+            sections = (info.get("jobAd") or {}).get("sections") or {}
+            # leave out the "about the company" text, which often mentions years
+            text = " ".join((sections.get(k) or {}).get("text") or ""
+                            for k in ("jobDescription", "qualifications", "additionalInformation"))
+            loc = j.get("location") or {}
+            place = ", ".join(x for x in [loc.get("city"), "India", "Remote" if loc.get("remote") else None] if x)
+            found.append({"company": (j.get("company") or {}).get("name") or company,
+                          "title": j.get("name", ""), "location": place,
+                          "url": info.get("postingUrl") or f"https://jobs.smartrecruiters.com/{company}/{j['id']}",
+                          "posted": to_date(j.get("releasedDate")), **experience(text)})
+    return found
+
 def collect(company):
     found = []
     try:
+        if company.startswith("sr:"):
+            return smartrecruiters(company[3:])
         if "|" in company:
             return workday(company)
         for url, parse in SYSTEMS:
