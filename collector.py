@@ -1,4 +1,4 @@
-import html, json, re, time
+import html, json, re, shutil, time
 import requests
 from concurrent.futures import ThreadPoolExecutor
 
@@ -17,12 +17,23 @@ def keep(location):
 def experience(raw):
     text = re.sub(r"<[^>]+>", " ", html.unescape(raw or ""))
     text = " ".join(html.unescape(text).split())
-    m = re.search(r"(\d+)\s*\+?\s*(?:(?:-|–|—|to)\s*\d+\s*\+?\s*)?(?:years?|yrs?)\b", text, re.I)
-    hit = m or re.search(r"\b(freshers?|fresh graduates?|entry[- ]level)\b", text, re.I)
+    pattern = r"(\d+)\s*(\+)?\s*(?:(?:-|–|—|to)\s*\d+\s*\+?\s*)?(?:years?|yrs?)\b"
+    strong, weak = [], []
+    for m in re.finditer(pattern, text, re.I):
+        after = text[m.end():m.end() + 20]
+        if int(m.group(1)) > 20 or re.match(r"\s*(of age|old)\b", after, re.I):
+            continue
+        around = text[max(m.start() - 60, 0):m.end() + 60]
+        if re.search(r"experien|\bexp\b", around, re.I):
+            strong.append(m)  # the sentence talks about experience
+        elif m.group(2) or re.search(r"-|–|—|\bto\b", m.group(0)):
+            weak.append(m)    # "5+ years" or "3-5 years"
+    match = (strong or weak or [None])[0]
+    hit = match or re.search(r"\b(freshers?|fresh graduates?|entry[- ]level)\b", text, re.I)
     if not hit:
         return {"min_years": None, "evidence": None}
-    return {"min_years": int(m.group(1)) if m else 0,
-            "evidence": text[max(hit.start() - 80, 0): hit.end() + 80]}
+    return {"min_years": int(match.group(1)) if match else 0,
+            "evidence": text[max(hit.start() - 60, 0): hit.end() + 60]}
 
 # Each function returns (title, locations, url, description) for every job
 def greenhouse(data):
@@ -140,12 +151,8 @@ jobs.sort(key=lambda j: j["first_seen"] or "", reverse=True)
 jobs.sort(key=lambda j: j.get("posted") or "", reverse=True)  # newest first
 
 with open("jobs.json", "w", encoding="utf-8") as f:
-    json.dump(jobs, f, indent=2)
+    json.dump(jobs, f, separators=(",", ":"))
 
-with open("template.html", encoding="utf-8") as f:
-    page = f.read()
-
-with open("index.html", "w", encoding="utf-8") as f:
-    f.write(page.replace("__JOBS__", json.dumps(jobs).replace("<", "\\u003c")))
+shutil.copyfile("template.html", "index.html")  # the page loads jobs.json itself
 
 print(len(jobs), "jobs saved")
