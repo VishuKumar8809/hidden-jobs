@@ -4,7 +4,7 @@ import requests
 
 # Public company lists (MIT licence): github.com/Feashliaa/job-board-aggregator
 LISTS = "https://raw.githubusercontent.com/Feashliaa/job-board-aggregator/main/data/{}_companies.json"
-INDIA = r"\b(india|bengaluru|bangalore|mumbai|delhi|gurgaon|gurugram|noida|hyderabad|pune|chennai|kolkata|ahmedabad|jaipur|patna)\b"
+INDIA = r"\b(india|bengaluru|bangalore|mumbai|delhi|gurgaon|gurugram|noida|hyderabad|pune|chennai|kolkata|ahmedabad|jaipur|patna|indore|coimbatore|kochi|cochin|chandigarh|mohali|lucknow|nagpur|surat|vadodara|bhubaneswar|thiruvananthapuram|trivandrum|mysuru|mysore|visakhapatnam|vizag|nashik|ranchi|bhopal|guwahati)\b"
 URLS = {
     "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{}/jobs",
     "lever": "https://api.lever.co/v0/postings/{}?mode=json",
