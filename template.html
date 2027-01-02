@@ -55,13 +55,24 @@ details{margin-top:8px;font-size:14px;color:var(--muted)}
     <option value="">All locations</option><option value="bengaluru|bangalore">Bengaluru</option>
     <option value="mumbai">Mumbai</option><option value="delhi|gurgaon|gurugram|noida">Delhi NCR</option>
     <option value="hyderabad">Hyderabad</option><option value="pune">Pune</option>
-    <option value="chennai">Chennai</option><option value="remote">Remote</option>
+    <option value="chennai">Chennai</option><option value="kolkata">Kolkata</option>
+    <option value="ahmedabad">Ahmedabad</option><option value="jaipur">Jaipur</option>
+    <option value="patna">Patna</option><option value="indore">Indore</option>
+    <option value="nagpur">Nagpur</option><option value="kochi|cochin">Kochi</option>
+    <option value="chandigarh|mohali">Chandigarh / Mohali</option><option value="remote">Remote</option>
   </select>
   <select id="company"><option value="">All companies</option></select>
   <select id="age">
     <option value="">Posted any time</option><option value="1">Last 24 hours</option>
     <option value="7">Last 7 days</option><option value="30">Last 30 days</option>
   </select>
+</div>
+<div class="filters">
+  <select id="mine">
+    <option value="">All jobs</option><option value="saved">Saved jobs</option>
+    <option value="applied">Applied jobs</option><option value="new">Hide applied</option>
+  </select>
+  <a id="feedback" target="_blank" rel="noopener" hidden>Give feedback</a>
 </div>
 <div class="bar"><div id="count" class="muted">Loading jobs…</div><button id="share">Copy link to this search</button></div>
 <div id="list"></div>
@@ -71,6 +82,18 @@ details{margin-top:8px;font-size:14px;color:var(--muted)}
 const REPO = "https://github.com/VishuKumar8809/hidden-jobs";
 const FILTERS = ["q", "role", "exp", "city", "company", "age"];
 const $ = id => document.getElementById(id);
+const FEEDBACK_URL = "";  // paste your Google Form link between the quotes
+
+// saved and applied marks stay in this visitor's browser only
+const marks = { saved: new Set(), applied: new Set() };
+for (const kind in marks) {
+  try { marks[kind] = new Set(JSON.parse(localStorage.getItem("hj-" + kind)) || []); } catch {}
+}
+function toggle(kind, url) {
+  if (!marks[kind].delete(url)) marks[kind].add(url);
+  try { localStorage.setItem("hj-" + kind, JSON.stringify([...marks[kind]])); } catch {}
+  show();
+}
 let jobs = [], limit = 30;
 
 function add(parent, tag, text, cls) {
@@ -96,13 +119,15 @@ function daysAgo(date) {
 function show() {
   const [q, role, exp, city, company, age] = FILTERS.map(id => $(id).value);
   const text = q.toLowerCase().trim();
+  const mine = $("mine").value;
   const hits = jobs.filter(j =>
     ((j.title + " " + j.company).toLowerCase().includes(text) || (j.skills || []).includes(text)) &&
     (!role || new RegExp(role, "i").test(j.title)) &&
     (exp === "" || (j.min_years !== null && j.min_years <= Number(exp))) &&
     (!city || new RegExp(city, "i").test(j.location)) &&
     (!company || j.company === company) &&
-    (!age || (j.posted && daysAgo(j.posted) <= Number(age))));
+    (!age || (j.posted && daysAgo(j.posted) <= Number(age))) &&
+    (!mine || (mine === "new" ? !marks.applied.has(j.url) : marks[mine].has(j.url))));
 
   $("count").textContent = hits.length + " jobs found";
   $("list").replaceChildren();
@@ -124,6 +149,10 @@ function show() {
       add(d, "div", "…" + j.evidence + "…");
     }
     const links = add(card, "div", "", "links");
+    for (const [kind, off, on] of [["saved", "☆ Save", "★ Saved"], ["applied", "Mark applied", "✓ Applied"]]) {
+      const button = add(links, "button", marks[kind].has(j.url) ? on : off);
+      button.onclick = () => toggle(kind, j.url);
+    }
     link(links, "Find hiring posts on LinkedIn", "https://www.linkedin.com/search/results/content/?keywords=" +
       encodeURIComponent(j.company + " hiring " + j.title));
     link(links, "Report wrong experience tag", REPO + "/issues/new?" + new URLSearchParams({
@@ -160,6 +189,8 @@ async function start() {
     if (id === "q" || [...$(id).options].some(o => o.value === value)) $(id).value = value;
   }
   for (const id of FILTERS) $(id).oninput = () => { limit = 30; show(); };
+  $("mine").oninput = () => { limit = 30; show(); };
+  if (FEEDBACK_URL) { $("feedback").href = FEEDBACK_URL; $("feedback").hidden = false; }
   $("more").onclick = () => { limit += 30; show(); };
   $("share").onclick = async () => {
     try {
