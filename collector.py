@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 with open("companies.txt", encoding="utf-8") as f:
     COMPANIES = [line.strip() for line in f if line.strip()]
 
-INDIA = r"\b(india|bengaluru|bangalore|mumbai|delhi|gurgaon|gurugram|noida|hyderabad|pune|chennai|kolkata|ahmedabad|jaipur|patna)\b"
+INDIA = r"\b(india|bengaluru|bangalore|mumbai|delhi|gurgaon|gurugram|noida|hyderabad|pune|chennai|kolkata|ahmedabad|jaipur|patna|indore|coimbatore|kochi|cochin|chandigarh|mohali|lucknow|nagpur|surat|vadodara|bhubaneswar|thiruvananthapuram|trivandrum|mysuru|mysore|visakhapatnam|vizag|nashik|ranchi|bhopal|guwahati)\b"
 REMOTE_OK = ("remote", "fully remote", "remote - global", "remote, worldwide")
 
 def keep(location):
@@ -182,6 +182,17 @@ for j in jobs:
     j["first_seen"] = old[j["url"]] if j["url"] in old else (today if old else None)
 jobs.sort(key=lambda j: j["first_seen"] or "", reverse=True)
 jobs.sort(key=lambda j: j.get("posted") or "", reverse=True)  # newest first
+
+# drop repeats: the same link, or the same company, title and location
+seen_urls, seen_jobs, unique = set(), set(), []
+for j in jobs:  # already newest first, so the newest copy is kept
+    key = tuple(" ".join(str(j[k]).lower().split()) for k in ("company", "title", "location"))
+    if j["url"] not in seen_urls and key not in seen_jobs:
+        unique.append(j)
+        seen_urls.add(j["url"])
+        seen_jobs.add(key)
+print(len(jobs) - len(unique), "duplicates removed")
+jobs = unique
 
 with open("jobs.json", "w", encoding="utf-8") as f:
     json.dump(jobs, f, separators=(",", ":"))
